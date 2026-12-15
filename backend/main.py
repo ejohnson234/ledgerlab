@@ -1,24 +1,29 @@
-import csv, io
-from fastapi import Response
+import csv
+import io
 import secrets
-from datetime import datetime, timezone, timedelta
-from fastapi import Request
-from pydantic import SecretStr
-from sqlalchemy import delete
-from models import User, Membership, Login, Audit
 from identity import password_hash
 import hashlib
 import os
 import re
-from datetime import date
+from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from models import Account, Entry, Line, Organization, Period
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import create_engine, func, select
+from models import (
+    Account,
+    Entry,
+    Line,
+    Organization,
+    Period,
+    User,
+    Membership,
+    Login,
+    Audit,
+)
+from pydantic import BaseModel, ConfigDict, Field, field_validator, SecretStr
+from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -45,7 +50,8 @@ class Credentials(BaseModel):
 
 
 @app.post("/api/login")
-def login(data: Credentials, db: DB):
+def login(data: Credentials, db: DB, response: Response):
+    response.headers["Cache-Control"] = "no-store"
     row = db.execute(
         select(User, Membership)
         .join(Membership)
@@ -56,6 +62,11 @@ def login(data: Credentials, db: DB):
         stored, password_hash(data.password.get_secret_value(), stored.split("$")[0])
     ):
         raise HTTPException(401, "Invalid credentials")
+    db.execute(
+        delete(Login).where(
+            Login.membership_id == row[1].id, Login.expires <= func.now()
+        )
+    )
     token = secrets.token_urlsafe(32)
     db.add(
         Login(

@@ -1,3 +1,7 @@
+from identity import provision
+from models import Login
+from main import digest
+from sqlalchemy import func
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -102,9 +106,6 @@ def test_health_and_invalid_key():
     assert response.status_code == 401
 
 
-from identity import provision
-
-
 def member(org, role):
     username = secrets.token_hex(12)
     password = secrets.token_hex(20)
@@ -199,3 +200,32 @@ def test_reports(ledger):
         c.get("/api/ledger", params={**params, "start": f"{year}-01-09"}).status_code
         == 422
     )
+
+
+def test_expired_session_and_new_period(ledger):
+    _, org, data = ledger
+    admin, _ = member(org, "administrator")
+    year = date.today().year + 1
+    dates = dict(start_date=f"{year}-01-01", end_date=f"{year}-01-31")
+    assert admin.post("/api/periods", json=dates).status_code == 201
+    data["day"] = dates["end_date"]
+    entry = admin.post("/api/entries", json=data).json()
+    assert admin.post(f"/api/entries/{entry['id']}/post").status_code == 200
+    statement = admin.get(
+        f"/api/statements?start={data['day']}&end={data['day']}"
+    ).json()
+    assert statement["prior"] == "2560.05"
+    assert statement["earnings"] == "0.00"
+    assert (
+        statement["totals"]["Asset"]
+        == statement["liabilities_and_equity"]
+        == "17560.05"
+    )
+    token = admin.headers["Authorization"].split()[1]
+    with Session(engine) as db, db.begin():
+        db.execute(
+            update(Login)
+            .where(Login.token_hash == digest(token))
+            .values(expires=func.now())
+        )
+    assert admin.get("/api/audit").status_code == 401
