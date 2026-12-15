@@ -67,3 +67,13 @@ docker compose exec -T web npm run build
 The test database remains available for inspection. GitHub Actions runs PostgreSQL migration checks, Pytest, TypeScript checks and the Vite build on pushes and pull requests.
 
 For host development, set DATABASE_URL to a dedicated PostgreSQL URL using the postgresql+psycopg driver. In backend, install requirements.txt in a virtual environment, run `alembic upgrade head` then `uvicorn main:app --reload`. Set LEDGER_TOKEN before running `python seed.py` on a fresh database. In frontend, run `npm ci` then `npm run dev`. API_TARGET overrides the default proxy destination of http://localhost:8000.
+
+## Receivables and payables
+
+Open **Receivables** or **Payables**, set the reporting date, then select a customer or vendor for its statement. Choose **Open** for unpaid and partially settled documents. Expand a row for line details, CSV export, journal links by ID and payment history. Use an individual accountant or administrator login for reversals.
+
+The API container runs Alembic at startup. Revision `56bea9e5620e` adds business tables without changing existing journals. Existing unlinked control activity appears in the reconciliation. For an untouched six-entry Alder demo created before this upgrade, run `docker compose exec api python link_alder.py ORG_ID` once with its numeric organization ID. The command checks the sample chart codes, dates, memos, posting state and exact journal lines and refuses changed or already linked samples.
+
+New seeds automatically link the six original entries. For an expanded **fresh** sample, substitute `python demo.py` for `python seed.py` in the provisioning command above. Use a new key. View December 31 of the seed year for all examples. Finch Coffee owes $1,750 after a $2,500 payment on $4,250. Pixel Cloud is settled. Elm Press paid $850 in full and Atlas Software received $100 against $300. Payment retries reuse the original posting. Trial balance totals are $20,300 per side.
+
+See [business operations](OPERATIONS.md) and the [API](API.md). With a disposable PostgreSQL DATABASE_URL and backend requirements installed, run `alembic upgrade head && alembic check && python -m pytest -q` from backend. The populated upgrade test needs permission to create a temporary schema. From frontend run `npm ci && npm run build`.

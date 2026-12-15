@@ -1,3 +1,4 @@
+import business
 import csv
 import io
 import secrets
@@ -427,6 +428,7 @@ def reverse(entry_id: int, data: Reversal, db: DB, org: Org):
         raise HTTPException(
             409, "Choose an unreversed posted entry and a date on or after posting"
         )
+    business.guard_reversal(db, org, entry_id, data.day)
     journal = Journal(
         day=data.day,
         memo=f"Reversal of #{entry_id}",
@@ -594,3 +596,5 @@ def ledger(
             headers={"Content-Disposition": "attachment; filename=ledger.csv"},
         )
     return dict(opening=str(opening), closing=str(closing), rows=rows)
+
+business.register(app)

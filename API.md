@@ -25,3 +25,19 @@ POST /login with `{"org":1,"username":"alex","password":"<password>"}` returns a
 - GET /ledger?account_id=1&start=2026-01-01&end=2026-01-31 returns opening, chronological rows and closing. Running balances are debit minus credit, ordered by day, journal ID and line ID. Add &download=true for CSV.
 - GET /trial-balance accepts optional start and end, as does /ledger. Omitted bounds are unbounded. Trial balances net movement within the range. Omit start for cumulative balances through end.
 - GET /statements?start=2026-01-01&end=2026-03-31 returns income and sheet account rows with natural signs and totals. Income covers the range. The balance sheet includes all activity through end. Total equity combines posted equity, net earnings before start and net earnings within the range. No fiscal calendar is inferred. Compare prior year runs the same report one year earlier, mapping leap day to February 28.
+
+## Business operations
+
+Use the existing bearer credentials and /api prefix. Read-only members may retrieve reports. Send amounts and quantities as decimal strings with at most two fractional digits. The following example uses placeholder IDs and dates in an open period.
+
+| Method and path | Input or result |
+| --- | --- |
+| POST /parties | `{"side":"AR","code":"C01","name":"Finch Coffee","address":"Portland, OR","contact":"billing@finch.example","terms":15}` or use AP for a vendor. Terms range from 0 to 365 days. |
+| POST /parties/{id}/status | `{"active":false}` prevents new drafts and issuance. Existing obligations can still be settled. |
+| POST /documents | `{"party_id":1,"number":"INV-42","day":"2026-01-03","due":"2026-01-18","items":[{"description":"Brand design","quantity":"2","price":"2125.00"}],"discount":"0"}` creates a draft. For a vendor include a vendor invoice reference in `reference`, each line’s expense or eligible asset ID in `account_id` and optionally a supporting file reference in `attachment`. |
+| POST /documents/{id}/post | No body. Returns document id and entry_id. A retry returns the original link. |
+| POST /documents/{id}/payments | `{"day":"2026-01-08","amount":"2500.00","reference":"ACH-42","method":"ACH"}` returns payment id and entry_id. Reuse the same reference and payload on retries. |
+| POST /entries/{entry_id}/reverse | `{"day":"2026-01-09"}` posts the opposite journal. Reverse payments before their document. Individual write access required. |
+| GET /operations/AR?as_of=2026-01-31 | Use AP for payables. Defaults to today. Returns parties with balances, documents with items and payments, aging, total, control, difference and unlinked journal activity. The UI filters these records and exports CSV locally. |
+
+Unknown or foreign record IDs return 404. Invalid inputs generally return 422. Conflicting references, closed periods, overpayments and invalid reversal sequences return 409. A reversed receipt keeps its original reference. Use a new reference for a replacement.
