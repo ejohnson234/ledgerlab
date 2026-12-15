@@ -1,3 +1,5 @@
+import csv, io
+from fastapi import Response
 import secrets
 from datetime import datetime, timezone, timedelta
 from fastapi import Request
@@ -293,11 +295,12 @@ def publish(entry_id: int, db: DB, org: Org):
 
 
 @app.get("/api/trial-balance")
-def balance(db: DB, org: Org):
+def balance(db: DB, org: Org, start: date = date.min, end: date = date.max):
+    check_dates(start, end)
     sums = (
         select(Line.account_id, func.sum(Line.debit - Line.credit).label("net"))
         .join(Entry, Entry.id == Line.entry_id)
-        .where(Entry.org == org, Entry.posted)
+        .where(Entry.org == org, Entry.posted, Entry.day.between(start, end))
         .group_by(Line.account_id)
         .subquery()
     )
@@ -427,3 +430,156 @@ def reverse(entry_id: int, data: Reversal, db: DB, org: Org):
     audit(db, org, "entry.posted", entry.id)
     db.commit()
     return entry
+
+
+def check_dates(start, end):
+    if start > end:
+        raise HTTPException(422, "Start must precede or equal end")
+
+
+ZERO = Decimal("0.00")
+
+
+@app.get("/api/statements")
+def statements(db: DB, org: Org, start: date, end: date):
+    check_dates(start, end)
+    net = Line.debit - Line.credit
+    query = (
+        select(
+            Account.code,
+            Account.name,
+            Account.kind,
+            func.sum(net),
+            func.sum(net).filter(Entry.day >= start),
+        )
+        .select_from(Line)
+        .join(Entry, Entry.id == Line.entry_id)
+        .join(Account, Account.id == Line.account_id)
+        .where(Entry.org == org, Entry.posted, Entry.day <= end)
+        .group_by(Account.id)
+        .order_by(Account.code)
+    )
+    income = []
+    sheet = []
+    totals = {k: ZERO for k in ("Asset", "Liability", "Equity", "Revenue", "Expense")}
+    prior = ZERO
+    for code, name, kind, cumulative, current in db.execute(query):
+        nominal = kind in ("Revenue", "Expense")
+        if nominal:
+            prior -= cumulative - (current or ZERO)
+            if current is None:
+                continue
+        value = current if nominal else cumulative
+        if kind not in ("Asset", "Expense"):
+            value = -value if value else ZERO
+        totals[kind] += value
+        (income if nominal else sheet).append(
+            dict(code=code, name=name, kind=kind, amount=str(value))
+        )
+    earnings = totals["Revenue"] - totals["Expense"]
+    equity = totals["Equity"] + prior + earnings
+    return dict(
+        income=income,
+        sheet=sheet,
+        totals={k: str(v) for k, v in totals.items()},
+        prior=str(prior),
+        earnings=str(earnings),
+        equity=str(equity),
+        liabilities_and_equity=str(totals["Liability"] + equity),
+    )
+
+
+@app.get("/api/ledger")
+def ledger(
+    db: DB,
+    org: Org,
+    account_id: int,
+    start: date = date.min,
+    end: date = date.max,
+    download: bool = False,
+):
+    check_dates(start, end)
+    account = db.scalar(select(Account).filter_by(id=account_id, org=org))
+    if not account:
+        raise HTTPException(404, "Unknown account")
+    order = (Entry.day, Entry.id, Line.id)
+    running = func.sum(Line.debit - Line.credit).over(order_by=order)
+    history = (
+        select(
+            Entry.day,
+            Entry.id,
+            Entry.memo,
+            Line.id.label("line"),
+            Line.debit,
+            Line.credit,
+            running.label("balance"),
+        )
+        .select_from(Line)
+        .join(Entry, Entry.id == Line.entry_id)
+        .where(
+            Line.account_id == account_id,
+            Entry.org == org,
+            Entry.posted,
+            Entry.day <= end,
+        )
+        .subquery()
+    )
+    # Keep only the final pre-range line for the opening balance.
+    h = history.c
+    keys = (h.day, h.id, h.line)
+    previous = (
+        select(h.line)
+        .where(h.day < start)
+        .order_by(*(k.desc() for k in keys))
+        .limit(1)
+        .correlate(None)
+        .scalar_subquery()
+    )
+    opening = closing = ZERO
+    rows = []
+    for row in db.execute(
+        select(history).where((h.day >= start) | (h.line == previous)).order_by(*keys)
+    ):
+        closing = row.balance
+        if row.day < start:
+            opening = closing
+        else:
+            rows.append(
+                dict(
+                    day=row.day,
+                    entry=row.id,
+                    memo=row.memo,
+                    debit=str(row.debit),
+                    credit=str(row.credit),
+                    balance=str(closing),
+                )
+            )
+    if download:
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(
+            ["Account", "Day", "Entry", "Memo", "Debit", "Credit", "Balance"]
+        )
+        writer.writerow([account.code, "", "", "Opening", "", "", opening])
+        for r in rows:
+            memo = r["memo"]
+            if memo.lstrip().startswith(("=", "+", "-", "@")):
+                memo = "'" + memo
+            writer.writerow(
+                [
+                    account.code,
+                    r["day"],
+                    r["entry"],
+                    memo,
+                    r["debit"],
+                    r["credit"],
+                    r["balance"],
+                ]
+            )
+        writer.writerow([account.code, "", "", "Closing", "", "", closing])
+        return Response(
+            out.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=ledger.csv"},
+        )
+    return dict(opening=str(opening), closing=str(closing), rows=rows)
