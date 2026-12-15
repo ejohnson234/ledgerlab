@@ -1,0 +1,40 @@
+@import "tailwindcss";
+body {
+  @apply bg-slate-50 text-slate-800 text-sm tabular-nums;
+}
+section,
+form {
+  @apply p-6 rounded-xl border border-slate-200 bg-white shadow-sm;
+}
+form {
+  @apply flex flex-wrap gap-3 mb-6;
+}
+input,
+select {
+  @apply min-w-0 rounded-lg px-3 py-2 border border-slate-300;
+}
+button {
+  @apply rounded-lg px-4 py-2.5 bg-teal-700 text-white font-medium cursor-pointer hover:bg-teal-800 flex gap-2 items-center whitespace-nowrap disabled:opacity-50;
+}
+aside button {
+  @apply bg-transparent text-slate-300 aria-current:bg-teal-800 aria-current:text-white;
+}
+h2 {
+  @apply text-lg font-semibold mb-4;
+}
+table {
+  @apply w-full text-left whitespace-nowrap;
+}
+th,
+td {
+  @apply py-4 pr-4 border-t border-slate-100;
+}
+th {
+  @apply text-slate-500 font-medium;
+}
+:is(td, th):nth-child(n + 4) {
+  text-align: right;
+}
+tfoot {
+  @apply font-bold;
+}
