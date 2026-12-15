@@ -1,3 +1,4 @@
+import Operations from "./Operations";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -53,6 +54,8 @@ const pages = [
   "Balance sheet",
   "Periods",
   "Audit history",
+  "Receivables",
+  "Payables",
 ];
 const icons = [
   LayoutDashboard,
@@ -64,6 +67,8 @@ const icons = [
   Scale,
   Layers,
   ListTree,
+  BookOpen,
+  BookOpen,
 ];
 function money(value: string) {
   const [whole, cents = "00"] = value.split(".");
@@ -540,6 +545,16 @@ function App() {
               </p>
             ))}
           </section>
+        ) : page >= 9 ? (
+          <Operations
+            key={page}
+            sale={page === 9}
+            role={me.role}
+            accounts={accounts}
+            request={request}
+            refresh={refresh}
+            money={money}
+          />
         ) : (
           <Report
             key={page}
