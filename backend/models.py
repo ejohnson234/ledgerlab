@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Numeric,
+    JSON,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -116,4 +117,61 @@ class Audit(Tenant, Base):
     subject_id: Mapped[int]
     created: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class Party(Tenant, Base):
+    __tablename__ = "parties"
+    side: Mapped[str]
+    code: Mapped[str]
+    name: Mapped[str]
+    address: Mapped[str]
+    contact: Mapped[str]
+    terms: Mapped[int]
+    active: Mapped[bool] = mapped_column(default=True)
+    __table_args__ = (
+        UniqueConstraint("org", "id"),
+        UniqueConstraint("org", "side", "code"),
+        CheckConstraint(
+            "side in ('AR','AP') and terms between 0 and 365 and trim(name) <> '' and trim(code) <> ''"
+        ),
+    )
+
+
+class Document(Tenant, Base):
+    __tablename__ = "documents"
+    party_id: Mapped[int]
+    number: Mapped[str]
+    reference: Mapped[str | None]
+    attachment: Mapped[str]
+    day: Mapped[date]
+    due: Mapped[date]
+    items: Mapped[list] = mapped_column(JSON)
+    discount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    total: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    entry_id: Mapped[int | None] = mapped_column(unique=True)
+    __table_args__ = (
+        UniqueConstraint("org", "id"),
+        UniqueConstraint("org", "number"),
+        UniqueConstraint("org", "party_id", "reference"),
+        ForeignKeyConstraint(["org", "party_id"], ["parties.org", "parties.id"]),
+        ForeignKeyConstraint(["org", "entry_id"], ["entries.org", "entries.id"]),
+        CheckConstraint(
+            "total > 0 and discount >= 0 and due >= day and trim(number) <> ''"
+        ),
+    )
+
+
+class Payment(Tenant, Base):
+    __tablename__ = "payments"
+    document_id: Mapped[int]
+    entry_id: Mapped[int] = mapped_column(unique=True)
+    reference: Mapped[str]
+    method: Mapped[str]
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    __table_args__ = (
+        UniqueConstraint("org", "reference"),
+        ForeignKeyConstraint(["org", "document_id"], ["documents.org", "documents.id"]),
+        ForeignKeyConstraint(["org", "entry_id"], ["entries.org", "entries.id"]),
+        CheckConstraint("amount > 0 and trim(reference) <> ''"),
     )
