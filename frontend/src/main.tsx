@@ -312,7 +312,7 @@ function App() {
             ].map(([name, value]) => (
               <section
                 key={name}
-                className="first:bg-teal-800 first:text-white"
+                className="first:bg-teal-800! first:text-white"
               >
                 <p>{name}</p>
                 <strong className="block text-2xl mt-3">{value}</strong>
