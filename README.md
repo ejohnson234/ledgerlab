@@ -77,3 +77,9 @@ The API container runs Alembic at startup. Revision `56bea9e5620e` adds business
 New seeds automatically link the six original entries. For an expanded **fresh** sample, substitute `python demo.py` for `python seed.py` in the provisioning command above. Use a new key. View December 31 of the seed year for all examples. Finch Coffee owes $1,750 after a $2,500 payment on $4,250. Pixel Cloud is settled. Elm Press paid $850 in full and Atlas Software received $100 against $300. Payment retries reuse the original posting. Trial balance totals are $20,300 per side.
 
 See [business operations](OPERATIONS.md) and the [API](API.md). With a disposable PostgreSQL DATABASE_URL and backend requirements installed, run `alembic upgrade head && alembic check && python -m pytest -q` from backend. The populated upgrade test needs permission to create a temporary schema. From frontend run `npm ci && npm run build`.
+
+## Banking and reconciliation
+
+Back up the ledger, stop old API instances and upgrade to Alembic revision `602c28bc65ea` before using Banking. Existing organizations can link dedicated USD cash accounts without reseeding. Read the [accountant workflow and worked example](BANKING.md) and [API guide](API.md).
+
+For the full banking demo, substitute `python bank_demo.py` for `python seed.py` in the fresh provisioning command with a new key. Operating has a completed statement ready for administrator review. Reserve contains a rejected duplicate file and an unresolved deposit. Provision a named administrator as described above to approve. No bank credentials or external connections are used.
