@@ -1,3 +1,6 @@
+import schedules
+import closing
+import cashflow
 import banking
 import business
 import csv
@@ -192,6 +195,8 @@ def open_period(db, org, day):
     ).all()
     if len(periods) != 1 or periods[0].closed:
         raise HTTPException(409, "Date must belong to exactly one open period")
+    if not db.info.get("fiscal"):
+        schedules.guard_day(db, org, day)
     return periods[0].id
 
 
@@ -222,6 +227,7 @@ def draft(db, org, entry_id):
     )
     if not entry:
         raise HTTPException(404, "Entry unavailable")
+    schedules.guard_entry(db, org, entry_id)
     if entry.posted:
         raise HTTPException(409, "Posted entries are immutable")
     return entry
@@ -430,6 +436,8 @@ def reverse(entry_id: int, data: Reversal, db: DB, org: Org):
         raise HTTPException(
             409, "Choose an unreversed posted entry and a date on or after posting"
         )
+    open_period(db, org, data.day)
+    schedules.guard_entry(db, org, entry_id)
     business.guard_reversal(db, org, entry_id, data.day)
     journal = Journal(
         day=data.day,
@@ -465,7 +473,10 @@ def statements(db: DB, org: Org, start: date, end: date):
             Account.name,
             Account.kind,
             func.sum(net),
-            func.sum(net).filter(Entry.day >= start),
+            func.sum(net).filter(Entry.day < start),
+            func.sum(net).filter(
+                Entry.day >= start, ~Entry.id.in_(cashflow.closing_ids(org))
+            ),
         )
         .select_from(Line)
         .join(Entry, Entry.id == Line.entry_id)
@@ -478,10 +489,12 @@ def statements(db: DB, org: Org, start: date, end: date):
     sheet = []
     totals = {k: ZERO for k in ("Asset", "Liability", "Equity", "Revenue", "Expense")}
     prior = ZERO
-    for code, name, kind, cumulative, current in db.execute(query):
+    closed_earnings = ZERO
+    for code, name, kind, cumulative, before, current in db.execute(query):
         nominal = kind in ("Revenue", "Expense")
         if nominal:
-            prior -= cumulative - (current or ZERO)
+            prior -= before or ZERO
+            closed_earnings += cumulative - (before or ZERO) - (current or ZERO)
             if current is None:
                 continue
         value = current if nominal else cumulative
@@ -492,12 +505,13 @@ def statements(db: DB, org: Org, start: date, end: date):
             dict(code=code, name=name, kind=kind, amount=str(value))
         )
     earnings = totals["Revenue"] - totals["Expense"]
-    equity = totals["Equity"] + prior + earnings
+    equity = totals["Equity"] + prior + earnings - closed_earnings
     return dict(
         income=income,
         sheet=sheet,
         totals={k: str(v) for k, v in totals.items()},
         prior=str(prior),
+        closed_earnings=str(closed_earnings),
         earnings=str(earnings),
         equity=str(equity),
         liabilities_and_equity=str(totals["Liability"] + equity),
@@ -599,5 +613,10 @@ def ledger(
         )
     return dict(opening=str(opening), closing=str(closing), rows=rows)
 
+
 business.register(app)
 banking.register(app)
+
+schedules.register(app)
+cashflow.register(app)
+closing.register(app)

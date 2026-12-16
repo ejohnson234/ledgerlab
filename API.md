@@ -83,3 +83,36 @@ Action bodies take an `action` string and optional `notes`. Use IDs from the rep
 | void | Required reason in notes. Cancel matches first. No posted adjustments allowed |
 
 HTTP 403 indicates a permission failure, 404 an unavailable tenant record and 409 a business conflict. Refresh after conflicts. Supply Content-Length with a JSON request up to 2.2 MB. Oversized envelopes can return 413 and invalid request fields return 422. These requests do not create imports.
+
+## Financial close and schedules
+
+Use bearer authorization as above, ISO calendar dates, positive decimal amounts as strings, and organization-local IDs from the API. Requests below are relative to /api. POST actions without a payload accept an empty object. Read-only members can inspect and export. Use individual sign-in for task completion and review. A second administrator or an administrator reviewing an accountant's submission performs approval or rejection.
+
+| Route | Meaning |
+| --- | --- |
+| GET /plans | Terms, acquisition journal and date, next ungenerated occurrence, schedule, linked drafts, posted history and balances |
+| GET /acquisitions | Eligible posted asset debits. Use the returned line ID, not the entry ID |
+| POST /plans | Create an immutable schedule from the examples below |
+| POST /plans/{id}/process?through=YYYY-MM-DD | Generate all missing drafts through this date in one transaction. Returns new entry IDs or an empty array |
+| POST /plans/{id}/toggle | Pause or resume a recurring schedule |
+| POST /generated/{entry}/post | Post in date order. Administrator approval required for accruals and reversals |
+| POST /plans/{id}/dispose | Administrator posts disposal. Send day, proceeds, cash, gain and loss. Use zero proceeds for retirement |
+| GET /register-control?end=YYYY-MM-DD | Signed expected and GL balances with register less GL differences |
+| GET /classifications | Available roles and effective account mapping |
+| POST /classifications/{account}?role=Debt | Administrator permanently classifies an unmapped account. URL encode roles containing spaces |
+| GET /cash-flow?start=YYYY-MM-DD&end=YYYY-MM-DD | Array of indirect reports with summary, breakdown, source rows, alerts and noncash disclosures. Optional compare_start and compare_end together. Add export=true for CSV |
+| GET /close | Checklists and available writers |
+| POST /close | Submit start on day one, annual boolean, retained equity ID for annual closes, and optional tasks array of name and assignee user ID |
+| GET /close/{id} | Current checks or approved snapshot, trial balances, preview, statements, register controls, cash flow and decision history |
+| POST /close/{id} | Submit action and notes. Actions are complete (also send zero-based task index), submit, approve, reject and reopen |
+
+Each line below is a separate example POST /plans body. Replace IDs with actual eligible records. Frequency is a numeric month interval of 1, 3 or 12.
+
+```jsonl
+{"kind":"Recurring","reference":"HOST-26","description":"Hosting","start":"2026-01-31","end":"2026-12-31","frequency":1,"lines":[{"account_id":7,"debit":"100.00"},{"account_id":1,"credit":"100.00"}]}
+{"kind":"Accrual","reference":"PAY-11","description":"November salaries","start":"2026-11-30","amount":"4000.00","expense":12,"liability":13,"reverse":true}
+{"kind":"Prepaid","reference":"POLICY-1","description":"Insurance","start":"2026-01-01","end":"2026-12-31","acquisition":101,"expense":14,"frequency":1}
+{"kind":"Asset","reference":"CAM-01","description":"Camera","start":"2026-01-12","acquisition":102,"expense":15,"contra":16,"category":"Equipment","residual":"100.00","method":"Declining","life":36}
+```
+
+The default asset method is Straight. Life is in months. On accruals, process again after approving recognition to generate the linked reversal. Conflicts return 409, invalid inputs 422 and unavailable organization records 404. Refresh on conflict. See [accounting controls](FINANCIAL_CLOSE.md).

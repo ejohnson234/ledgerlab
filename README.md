@@ -83,3 +83,20 @@ See [business operations](OPERATIONS.md) and the [API](API.md). With a disposabl
 Back up the ledger, stop old API instances and upgrade to Alembic revision `602c28bc65ea` before using Banking. Existing organizations can link dedicated USD cash accounts without reseeding. Read the [accountant workflow and worked example](BANKING.md) and [API guide](API.md).
 
 For the full banking demo, substitute `python bank_demo.py` for `python seed.py` in the fresh provisioning command with a new key. Operating has a completed statement ready for administrator review. Reserve contains a rejected duplicate file and an unresolved deposit. Provision a named administrator as described above to approve. No bank credentials or external connections are used.
+
+## Financial close and indirect cash flows
+
+See [Financial close](FINANCIAL_CLOSE.md) for the accountant walkthrough, register controls, worked examples, browser test and limits. [API reference](API.md) covers generation and review requests.
+
+Back up the database and stop older API instances before upgrading. Revision `290c17d9821f` follows banking and adds five tables. Existing journals need no conversion. Run `alembic upgrade head` from backend or rebuild Compose as above. Use **Financial close** to review schedules, compare cash flows and prepare month or year-end checklists. Use separate named preparer and administrator accounts for review.
+
+For a **new synthetic organization only**, from backend with the dependencies and a disposable DATABASE_URL, run the following in Bash. The script prints the organization ID and reviewer username. Keep the password private. Earlier seed, demo and bank_demo commands remain independent.
+
+```bash
+export LEDGER_TOKEN="$(openssl rand -hex 32)"
+read -rsp "New demo reviewer password (14–256 characters) " DEMO_REVIEW_PASSWORD
+export DEMO_REVIEW_PASSWORD
+python close_demo.py
+```
+
+The administrator login disables this demo's organization key. The demo uses the current calendar year and produces a $13,345.17 loss and $4,760.05 ending cash. It generates a January close and a fiscal year close. Use a separate open practice organization for editing exercises.

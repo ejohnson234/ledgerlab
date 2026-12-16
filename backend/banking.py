@@ -461,6 +461,12 @@ def register(app):
     @app.post("/api/banks")
     def create(data: NewBank, db: DB, org: Org):
         lock(db, org)
+        from cashflow import mappings
+
+        require(
+            mappings(db, org).get(data.cash, "Cash") == "Cash",
+            "Account classified for other activity",
+        )
         account = owned(db, org, Account, data.cash)
         require(
             account.kind == "Asset" and account.code != "1100",
@@ -588,6 +594,9 @@ def register(app):
         )
         evidence = data.model_dump()
         if action == "reopen":
+            from schedules import guard_day
+
+            guard_day(db, org, s.end)
             require(
                 s.status in ("Approved", "Completed") and data.notes,
                 "Provide a reason to reopen a locked statement",
