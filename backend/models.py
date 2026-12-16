@@ -264,3 +264,71 @@ class Review(Tenant, Base):
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
     __table_args__ = (scoped("statement", "bank_statements"),)
+
+
+class Plan(Tenant, Base):
+    __tablename__ = "plans"
+    kind: Mapped[str]
+    reference: Mapped[str]
+    description: Mapped[str]
+    start: Mapped[date]
+    end: Mapped[date]
+    active: Mapped[bool] = mapped_column(default=True)
+    acquisition: Mapped[int | None] = mapped_column(unique=True)
+    terms: Mapped[dict] = mapped_column(JSON)
+    __table_args__ = (
+        UniqueConstraint("org", "id"),
+        UniqueConstraint("org", "reference"),
+        scoped("acquisition", "lines"),
+        CheckConstraint('start<="end"'),
+    )
+
+
+class Occurrence(Tenant, Base):
+    __tablename__ = "occurrences"
+    plan: Mapped[int]
+    day: Mapped[date]
+    action: Mapped[str]
+    entry: Mapped[int] = mapped_column(unique=True)
+    __table_args__ = (
+        scoped("plan", "plans"),
+        scoped("entry", "entries"),
+        UniqueConstraint("plan", "day", "action"),
+    )
+
+
+class Classification(Tenant, Base):
+    __tablename__ = "classifications"
+    account: Mapped[int] = mapped_column(unique=True)
+    role: Mapped[str]
+    __table_args__ = (scoped("account", "accounts"),)
+
+
+class Closing(Tenant, Base):
+    __tablename__ = "closings"
+    start: Mapped[date]
+    end: Mapped[date]
+    annual: Mapped[bool]
+    retained: Mapped[int | None]
+    status: Mapped[str]
+    tasks: Mapped[list] = mapped_column(JSON)
+    preparer: Mapped[str | None]
+    __table_args__ = (
+        UniqueConstraint("org", "id"),
+        UniqueConstraint("org", "end", "annual"),
+        scoped("retained", "accounts"),
+    )
+
+
+class Decision(Tenant, Base):
+    __tablename__ = "decisions"
+    closing: Mapped[int]
+    actor: Mapped[str]
+    action: Mapped[str]
+    notes: Mapped[str]
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    entry: Mapped[int | None] = mapped_column(unique=True)
+    created: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    __table_args__ = (scoped("closing", "closings"), scoped("entry", "entries"))
