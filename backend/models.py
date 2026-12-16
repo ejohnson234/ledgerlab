@@ -78,6 +78,7 @@ class Line(Tenant, Base):
     debit: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     credit: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     __table_args__ = (
+        UniqueConstraint("org", "id"),
         ForeignKeyConstraint(["org", "entry_id"], ["entries.org", "entries.id"]),
         ForeignKeyConstraint(["org", "account_id"], ["accounts.org", "accounts.id"]),
         CheckConstraint("(debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0)"),
@@ -175,3 +176,91 @@ class Payment(Tenant, Base):
         ForeignKeyConstraint(["org", "entry_id"], ["entries.org", "entries.id"]),
         CheckConstraint("amount > 0 and trim(reference) <> ''"),
     )
+
+
+def scoped(column, table):
+    return ForeignKeyConstraint(["org", column], [table + ".org", table + ".id"])
+
+
+class Bank(Tenant, Base):
+    __tablename__ = "banks"
+    name: Mapped[str]
+    institution: Mapped[str]
+    last4: Mapped[str]
+    cash: Mapped[int]
+    currency: Mapped[str]
+    active: Mapped[bool] = mapped_column(default=True)
+    start: Mapped[date]
+    opening: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    __table_args__ = (
+        UniqueConstraint("org", "id"),
+        UniqueConstraint("org", "cash"),
+        scoped("cash", "accounts"),
+        CheckConstraint("currency = 'USD' and length(last4)=4"),
+    )
+
+
+class Statement(Tenant, Base):
+    __tablename__ = "bank_statements"
+    bank: Mapped[int]
+    start: Mapped[date]
+    end: Mapped[date]
+    opening: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    closing: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    source: Mapped[dict] = mapped_column(JSON)
+    errors: Mapped[list] = mapped_column(JSON)
+    status: Mapped[str]
+    snapshot: Mapped[dict | None] = mapped_column(JSON)
+    preparer: Mapped[str | None]
+    __table_args__ = (
+        UniqueConstraint("org", "id"),
+        UniqueConstraint("org", "bank", "id"),
+        scoped("bank", "banks"),
+        CheckConstraint(
+            "status in ('Rejected','Draft','In progress','Completed','Approved','Voided')"
+        ),
+    )
+
+
+class Movement(Tenant, Base):
+    __tablename__ = "bank_movements"
+    bank: Mapped[int]
+    statement: Mapped[int]
+    day: Mapped[date]
+    description: Mapped[str]
+    reference: Mapped[str]
+    external: Mapped[str | None]
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    adjustment: Mapped[int | None] = mapped_column(unique=True)
+    category: Mapped[str | None]
+    correction: Mapped[str | None]
+    __table_args__ = (
+        UniqueConstraint("org", "id"),
+        UniqueConstraint("bank", "external"),
+        ForeignKeyConstraint(
+            ["org", "bank", "statement"],
+            ["bank_statements.org", "bank_statements.bank", "bank_statements.id"],
+        ),
+        scoped("adjustment", "entries"),
+        CheckConstraint("amount <> 0"),
+    )
+
+
+class Clearing(Tenant, Base):
+    __tablename__ = "bank_clearings"
+    movement: Mapped[int]
+    line: Mapped[int] = mapped_column(unique=True)
+    __table_args__ = (scoped("movement", "bank_movements"), scoped("line", "lines"))
+
+
+class Review(Tenant, Base):
+    __tablename__ = "bank_reviews"
+    statement: Mapped[int]
+    actor: Mapped[str]
+    action: Mapped[str]
+    notes: Mapped[str]
+    evidence: Mapped[dict] = mapped_column(JSON)
+    created: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    __table_args__ = (scoped("statement", "bank_statements"),)

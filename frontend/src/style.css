@@ -38,3 +38,15 @@ th {
 tfoot {
   @apply font-bold;
 }
+.banking {
+  @apply min-w-0;
+}
+.banking label {
+  @apply flex flex-col gap-1 text-slate-600 max-w-full;
+}
+.banking summary {
+  @apply cursor-pointer text-teal-800 font-semibold mb-3;
+}
+.banking button {
+  @apply self-end;
+}

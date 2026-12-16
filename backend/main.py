@@ -1,3 +1,4 @@
+import banking
 import business
 import csv
 import io
@@ -230,6 +231,7 @@ def post(db, org, entry):
     if open_period(db, org, entry.day) != entry.period_id:
         raise HTTPException(409, "Period changed")
     validate(entry.lines)
+    banking.guard_post(db, org, entry)
     entry.posted = True
     db.flush()
 
@@ -598,3 +600,4 @@ def ledger(
     return dict(opening=str(opening), closing=str(closing), rows=rows)
 
 business.register(app)
+banking.register(app)

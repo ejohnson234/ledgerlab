@@ -1,3 +1,5 @@
+import Banking from "./Banking";
+import { Landmark } from "lucide-react";
 import Operations from "./Operations";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -56,6 +58,7 @@ const pages = [
   "Audit history",
   "Receivables",
   "Payables",
+  "Banking",
 ];
 const icons = [
   LayoutDashboard,
@@ -69,6 +72,7 @@ const icons = [
   ListTree,
   BookOpen,
   BookOpen,
+  Landmark,
 ];
 function money(value: string) {
   const [whole, cents = "00"] = value.split(".");
@@ -545,6 +549,14 @@ function App() {
               </p>
             ))}
           </section>
+        ) : page === 11 ? (
+          <Banking
+            accounts={accounts}
+            role={me.role}
+            request={request}
+            refresh={refresh}
+            money={money}
+          />
         ) : page >= 9 ? (
           <Operations
             key={page}

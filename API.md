@@ -41,3 +41,45 @@ Use the existing bearer credentials and /api prefix. Read-only members may retri
 | GET /operations/AR?as_of=2026-01-31 | Use AP for payables. Defaults to today. Returns parties with balances, documents with items and payments, aging, total, control, difference and unlinked journal activity. The UI filters these records and exports CSV locally. |
 
 Unknown or foreign record IDs return 404. Invalid inputs generally return 422. Conflicting references, closed periods, overpayments and invalid reversal sequences return 409. A reversed receipt keeps its original reference. Use a new reference for a replacement.
+
+## Banking
+
+Use the existing bearer token. Read-only members can inspect and export. Administrators control activation, bank errors, reopening and approval. Other writes follow the existing accountant and organization key permissions. See [workflow](BANKING.md) for controls.
+
+| Method and route | Purpose |
+| --- | --- |
+| GET /api/banks | List linked accounts and posted balances |
+| POST /api/banks | Create with name, institution, last4 (four digits as text), cash (asset ID), start, opening and optional currency USD |
+| POST /api/banks/{bank}/status?active=false | Deactivate, or pass true to activate |
+| GET /api/banks/{bank}/statements | List history including validation findings and source metadata |
+| POST /api/banks/{bank}/statements | Submit JSON with CSV text. Inspect returned status and errors even on HTTP 200 |
+| GET /api/reconciliations/{statement} | Inspect books, movements, suggestions, monthly movement, totals and reviews. Append ?csv=true for export |
+| POST /api/reconciliations/{statement} | Submit one action below |
+
+Example import for an account opened January 1 at zero. Use ISO dates and decimal strings.
+
+```json
+{
+  "filename":"january.csv",
+  "start":"2026-01-01","end":"2026-01-31",
+  "opening":"0.00","closing":"-12.00",
+  "mapping":{"description":"Narrative"},
+  "content":"date,Narrative,debit,credit,reference,id\n2026-01-19,Service charge,12.00,,,B12\n"
+}
+```
+
+Action bodies take an `action` string and optional `notes`. Use IDs from the report and chart.
+
+| Action | Additional fields and behavior |
+| --- | --- |
+| start | Begin work. Matching also starts a draft |
+| match | movement and lines (array of cash line IDs) |
+| cancel | movement and required notes. Reverses clearing or verified error |
+| adjust | movement, category (Fee, Interest or Other) and account (offset ID). Explicitly posts and clears |
+| correct | movement and required evidence in notes |
+| complete | Validate, snapshot and lock |
+| approve | Required notes from another administrator or an administrator reviewing an accountant's work |
+| reopen | Required reason in notes |
+| void | Required reason in notes. Cancel matches first. No posted adjustments allowed |
+
+HTTP 403 indicates a permission failure, 404 an unavailable tenant record and 409 a business conflict. Refresh after conflicts. Supply Content-Length with a JSON request up to 2.2 MB. Oversized envelopes can return 413 and invalid request fields return 422. These requests do not create imports.
