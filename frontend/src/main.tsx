@@ -1,3 +1,5 @@
+import Finance from "./Finance";
+import { ClipboardCheck } from "lucide-react";
 import Banking from "./Banking";
 import { Landmark } from "lucide-react";
 import Operations from "./Operations";
@@ -59,6 +61,7 @@ const pages = [
   "Receivables",
   "Payables",
   "Banking",
+  "Financial close",
 ];
 const icons = [
   LayoutDashboard,
@@ -73,6 +76,7 @@ const icons = [
   BookOpen,
   BookOpen,
   Landmark,
+  ClipboardCheck,
 ];
 function money(value: string) {
   const [whole, cents = "00"] = value.split(".");
@@ -549,6 +553,8 @@ function App() {
               </p>
             ))}
           </section>
+        ) : page === 12 ? (
+          <Finance {...{ accounts, entries, me, request, refresh, money }} />
         ) : page === 11 ? (
           <Banking
             accounts={accounts}
@@ -585,6 +591,7 @@ type Statement = {
   sheet: StatementRow[];
   totals: Record<string, string>;
   prior: string;
+  closed_earnings: string;
   earnings: string;
   equity: string;
   liabilities_and_equity: string;
@@ -828,6 +835,7 @@ function Report({
                 ["Equity accounts", s.totals.Equity],
                 ["Prior earnings", s.prior],
                 ["Current earnings", s.earnings],
+                ["Less earnings already closed", s.closed_earnings],
                 ["Total equity", s.equity],
                 ["Liabilities and equity", s.liabilities_and_equity],
               ];

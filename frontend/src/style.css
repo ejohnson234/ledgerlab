@@ -50,3 +50,16 @@ tfoot {
 .banking button {
   @apply self-end;
 }
+.finance td:not(:first-child),
+.finance th:not(:first-child) {
+  text-align: right;
+}
+.finance .journal-link {
+  @apply inline-block text-teal-800 underline bg-transparent px-1 py-0;
+}
+.finance details {
+  @apply my-4;
+}
+.finance td {
+  @apply py-2.5;
+}
